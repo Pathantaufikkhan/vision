@@ -30,7 +30,7 @@ export function AdminNav() {
             <SidebarMenu>
               {adminNavLinks.map(link => (
                 <SidebarMenuItem key={link.href}>
-                  <Link href={link.href} legacyBehavior passHref>
+                  <Link href={link.href} passHref>
                     <SidebarMenuButton 
                       className={cn(pathname === link.href ? "bg-primary/10 text-primary" : "")}
                       isActive={pathname === link.href}
