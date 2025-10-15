@@ -15,7 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { UploadCloud } from "lucide-react";
+import { Loader2, UploadCloud } from "lucide-react";
+import { useFirestore, useUser } from "@/firebase";
+import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { collection, serverTimestamp } from "firebase/firestore";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { useState } from "react";
 
 const prescriptionFormSchema = z.object({
   patientName: z.string().min(2, {
@@ -33,20 +38,62 @@ const prescriptionFormSchema = z.object({
 
 export default function PrescriptionForm() {
     const { toast } = useToast();
-  const form = useForm<z.infer<typeof prescriptionFormSchema>>({
-    resolver: zodResolver(prescriptionFormSchema),
-    defaultValues: {
-      patientName: "",
-    },
-  });
+    const [isLoading, setIsLoading] = useState(false);
+    const firestore = useFirestore();
+    const { user } = useUser();
+    
+    const form = useForm<z.infer<typeof prescriptionFormSchema>>({
+        resolver: zodResolver(prescriptionFormSchema),
+        defaultValues: {
+        patientName: "",
+        },
+    });
 
-  function onSubmit(values: z.infer<typeof prescriptionFormSchema>) {
-    console.log(values); // In a real app, you would handle file upload here.
-    toast({
-        title: "Prescription Uploaded!",
-        description: "Your prescription has been successfully uploaded and saved to your profile.",
-    })
-    form.reset();
+  async function onSubmit(values: z.infer<typeof prescriptionFormSchema>) {
+    if (!user || !firestore) return;
+    
+    setIsLoading(true);
+
+    try {
+        const file = values.prescriptionFile[0] as File;
+        const storage = getStorage();
+        const storageRef = ref(storage, `prescriptions/${user.uid}/${file.name}`);
+
+        // Upload file
+        const uploadTask = await uploadBytes(storageRef, file);
+        const downloadURL = await getDownloadURL(uploadTask.ref);
+
+        // Add doc to Firestore
+        const prescriptionData = {
+            userId: user.uid,
+            uploadDate: serverTimestamp(),
+            details: {
+                patientName: values.patientName,
+                fileName: file.name,
+                fileUrl: downloadURL,
+                fileType: file.type,
+            },
+        };
+        
+        const prescriptionsColRef = collection(firestore, `users/${user.uid}/prescriptions`);
+        addDocumentNonBlocking(prescriptionsColRef, prescriptionData);
+
+        toast({
+            title: "Prescription Uploaded!",
+            description: "Your prescription has been successfully uploaded and saved to your profile.",
+        })
+        form.reset();
+
+    } catch (error) {
+        console.error("Error uploading prescription: ", error);
+         toast({
+            variant: "destructive",
+            title: "Upload Failed",
+            description: "There was an error uploading your prescription. Please try again.",
+        })
+    } finally {
+        setIsLoading(false);
+    }
   }
 
   return (
@@ -86,9 +133,9 @@ export default function PrescriptionForm() {
                 )}
                 />
             </div>
-            <Button type="submit">
-                <UploadCloud className="mr-2 h-4 w-4" />
-                Upload Prescription
+            <Button type="submit" disabled={isLoading}>
+                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UploadCloud className="mr-2 h-4 w-4" />}
+                {isLoading ? "Uploading..." : "Upload Prescription"}
             </Button>
           </form>
         </Form>

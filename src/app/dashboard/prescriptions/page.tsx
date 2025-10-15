@@ -1,3 +1,5 @@
+'use client';
+
 import {
   Table,
   TableBody,
@@ -8,13 +10,25 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { Download, Eye, FileText } from 'lucide-react';
-import { prescriptions, users } from '@/lib/data';
+import { Download, FileText, Loader2 } from 'lucide-react';
 import PrescriptionForm from './components/prescription-form';
+import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
+import { format } from 'date-fns';
 
 export default function UserPrescriptionsPage() {
-  const currentUser = users[0];
-  const userPrescriptions = prescriptions.filter(p => p.userId === currentUser.id);
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+  
+  const prescriptionsQuery = useMemoFirebase(() => {
+    if (!user || !firestore) return null;
+    // Assuming prescriptions are stored in a subcollection of the user's document
+    return query(collection(firestore, `users/${user.uid}/prescriptions`), orderBy('uploadDate', 'desc'));
+  }, [user, firestore]);
+
+  const { data: userPrescriptions, isLoading: prescriptionsLoading } = useCollection(prescriptionsQuery);
+  
+  const isLoading = isUserLoading || prescriptionsLoading;
 
   return (
     <div className="space-y-6">
@@ -43,20 +57,26 @@ export default function UserPrescriptionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {userPrescriptions.length > 0 ? (
+              {isLoading ? (
+                 <TableRow>
+                  <TableCell colSpan={4} className="h-24 text-center">
+                    <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                  </TableCell>
+                </TableRow>
+              ) : userPrescriptions && userPrescriptions.length > 0 ? (
                 userPrescriptions.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.patientName}</TableCell>
-                    <TableCell>{new Date(p.dateUploaded).toLocaleDateString()}</TableCell>
+                    <TableCell className="font-medium">{p.details.patientName}</TableCell>
+                    <TableCell>{format(p.uploadDate.toDate(), 'PPP')}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 text-muted-foreground" />
-                        <span>{p.fileName}</span>
+                        <span>{p.details.fileName}</span>
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
                        <Button variant="ghost" size="icon" asChild>
-                            <a href={p.fileUrl} download={p.fileName}>
+                            <a href={p.details.fileUrl} download={p.details.fileName} target="_blank" rel="noopener noreferrer">
                                 <Download className="h-4 w-4" />
                                 <span className="sr-only">Download</span>
                             </a>
