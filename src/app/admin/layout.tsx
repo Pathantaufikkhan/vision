@@ -1,21 +1,8 @@
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { FileText, LayoutDashboard } from "lucide-react";
+"use client";
 
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarProvider,
-  SidebarInset,
-} from "@/components/ui/sidebar"
-import Logo from "@/components/logo";
 import { ReactNode } from "react";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { AdminNav } from "./components/admin-nav";
-
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
