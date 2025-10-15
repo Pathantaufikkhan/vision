@@ -80,24 +80,22 @@ export default function FeedbackPage() {
     setLoading(true);
 
     try {
-      let photoUrl: string | undefined = undefined;
-      if (data.photo && data.photo[0] instanceof File) {
-        const file = data.photo[0] as File;
-        const storageRef = ref(storage, `feedback/${Date.now()}_${file.name}`);
-        const uploadResult = await uploadBytes(storageRef, file);
-        photoUrl = await getDownloadURL(uploadResult.ref);
-      }
-
-      const feedbackData = {
+      const feedbackData: any = {
         name: data.name,
         email: data.email,
         message: data.message,
         rating: data.rating,
-        photoUrl: photoUrl,
         createdAt: serverTimestamp(),
         status: 'new',
         userId: user?.uid || null,
       };
+
+      if (data.photo && data.photo[0] instanceof File) {
+        const file = data.photo[0] as File;
+        const storageRef = ref(storage, `feedback/${Date.now()}_${file.name}`);
+        const uploadResult = await uploadBytes(storageRef, file);
+        feedbackData.photoUrl = await getDownloadURL(uploadResult.ref);
+      }
 
       addDocumentNonBlocking(collection(firestore, 'feedback'), feedbackData);
 
@@ -265,5 +263,3 @@ export default function FeedbackPage() {
     </div>
   );
 }
-
-    
