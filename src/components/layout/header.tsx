@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Menu, Search, User, Heart, ShoppingCart, X } from 'lucide-react';
+import { Menu, Search, User, Heart, ShoppingCart, X, LogOut } from 'lucide-react';
 
 import Logo from '@/components/logo';
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,10 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
   SheetClose,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { useUser, useAuth } from '@/firebase';
 
 const navLinks = [
   { href: '/products', label: 'Products' },
@@ -28,6 +28,14 @@ const navLinks = [
 export default function Header() {
   const pathname = usePathname();
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+
+  const handleSignOut = () => {
+    if (auth) {
+      auth.signOut();
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -46,16 +54,16 @@ export default function Header() {
               </Button>
             </SheetTrigger>
             <SheetContent side="left">
-              <SheetHeader className="flex-row justify-between items-center border-b pb-4">
-                <SheetTitle className="sr-only">Mobile Menu</SheetTitle>
-                <Logo />
-                <SheetClose asChild>
-                  <Button variant="ghost" size="icon">
-                    <X />
-                    <span className="sr-only">Close Menu</span>
-                  </Button>
-                </SheetClose>
-              </SheetHeader>
+               <SheetHeader className="flex-row justify-between items-center border-b pb-4">
+                 <SheetTitle className="sr-only">Mobile Menu</SheetTitle>
+                 <Logo />
+                 <SheetClose asChild>
+                   <Button variant="ghost" size="icon">
+                     <X />
+                     <span className="sr-only">Close Menu</span>
+                   </Button>
+                 </SheetClose>
+               </SheetHeader>
               <div className="flex flex-col h-full">
                 <nav className="flex flex-col gap-4 mt-8">
                   {navLinks.map((link) => (
@@ -81,10 +89,24 @@ export default function Header() {
                     Admin
                   </Link>
                 </nav>
-                <div className="mt-auto">
-                  <Button asChild className="w-full">
-                    <Link href="/dashboard">My Account</Link>
-                  </Button>
+                <div className="mt-auto pt-4">
+                  {user ? (
+                    <div className="flex flex-col gap-2">
+                       <Button asChild className="w-full">
+                         <Link href="/dashboard">My Account</Link>
+                       </Button>
+                       <Button variant="outline" className="w-full" onClick={handleSignOut}>Sign Out</Button>
+                    </div>
+                  ) : (
+                     <div className="flex flex-col gap-2">
+                        <Button asChild className="w-full">
+                            <Link href="/login">Login</Link>
+                        </Button>
+                        <Button asChild variant="secondary" className="w-full">
+                            <Link href="/signup">Sign Up</Link>
+                        </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             </SheetContent>
@@ -129,22 +151,43 @@ export default function Header() {
             <Search className="h-5 w-5" />
             <span className="sr-only">Search</span>
           </Button>
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/dashboard">
-              <User className="h-5 w-5" />
-              <span className="sr-only">My Account</span>
-            </Link>
-          </Button>
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/dashboard/favorites">
-              <Heart className="h-5 w-5" />
-              <span className="sr-only">Favorites</span>
-            </Link>
-          </Button>
-          <Button variant="ghost" size="icon">
-            <ShoppingCart className="h-5 w-5" />
-            <span className="sr-only">Cart</span>
-          </Button>
+          {!isUserLoading && (
+            <>
+              {user ? (
+                <>
+                  <Button variant="ghost" size="icon" asChild>
+                    <Link href="/dashboard">
+                      <User className="h-5 w-5" />
+                      <span className="sr-only">My Account</span>
+                    </Link>
+                  </Button>
+                  <Button variant="ghost" size="icon" asChild>
+                    <Link href="/dashboard/favorites">
+                      <Heart className="h-5 w-5" />
+                      <span className="sr-only">Favorites</span>
+                    </Link>
+                  </Button>
+                  <Button variant="ghost" size="icon">
+                    <ShoppingCart className="h-5 w-5" />
+                    <span className="sr-only">Cart</span>
+                  </Button>
+                   <Button variant="ghost" size="icon" onClick={handleSignOut}>
+                      <LogOut className="h-5 w-5" />
+                      <span className="sr-only">Sign Out</span>
+                    </Button>
+                </>
+              ) : (
+                <>
+                  <Button asChild variant="ghost">
+                    <Link href="/login">Login</Link>
+                  </Button>
+                  <Button asChild>
+                    <Link href="/signup">Sign Up</Link>
+                  </Button>
+                </>
+              )}
+            </>
+          )}
         </div>
       </div>
     </header>
