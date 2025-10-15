@@ -1,3 +1,4 @@
+
 import Link from 'next/link';
 import { Twitter, Facebook, Instagram, Linkedin } from 'lucide-react';
 import Logo from '@/components/logo';
@@ -11,7 +12,7 @@ const footerNavs = [
       { href: '/about', name: 'About Us' },
       { href: '/eye-care', name: 'Eye Care' },
       { href: '/contact', name: 'Contact' },
-      { href: '/admin/prescriptions', name: 'Admin' },
+      { href: '/admin', name: 'Admin' },
     ],
   },
   {
