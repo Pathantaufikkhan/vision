@@ -1,3 +1,4 @@
+
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -60,7 +61,7 @@ export default function Home() {
               </Link>
             </Button>
             <Button asChild size="lg" variant="secondary">
-              <Link href="/contact">
+              <Link href="/book-appointment">
                 Book an Appointment <PlusCircle className="ml-2" />
               </Link>
             </Button>

@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -23,7 +24,7 @@ const navLinks = [
   { href: '/lens-guide', label: 'Lens Guide' },
   { href: '/eye-care', label: 'Eye Care' },
   { href: '/about', label: 'About Us' },
-  { href: '/contact', label: 'Contact' },
+  { href: '/book-appointment', label: 'Book Appointment' },
 ];
 
 export default function Header() {
@@ -83,6 +84,13 @@ export default function Header() {
                     </Link>
                   ))}
                   <Link
+                    href="/contact"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-lg font-medium text-foreground/80 hover:text-foreground"
+                  >
+                    Contact
+                  </Link>
+                  <Link
                     href="/admin"
                     onClick={() => setMobileMenuOpen(false)}
                     className="text-lg font-medium text-foreground/80 hover:text-foreground"
@@ -133,6 +141,17 @@ export default function Header() {
                 {link.label}
               </Link>
             ))}
+             <Link
+              href="/contact"
+              className={cn(
+                'transition-colors hover:text-primary',
+                pathname.startsWith('/contact')
+                  ? 'text-primary'
+                  : 'text-foreground/60'
+              )}
+            >
+              Contact
+            </Link>
             <Link
               href="/admin"
               className={cn(
