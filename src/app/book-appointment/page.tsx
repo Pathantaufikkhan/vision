@@ -32,7 +32,8 @@ import { format } from 'date-fns';
 import { useFirestore, useUser } from '@/firebase';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { collection, serverTimestamp } from 'firebase/firestore';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 const appointmentFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters.'),
@@ -48,7 +49,14 @@ const appointmentFormSchema = z.object({
 export default function BookAppointmentPage() {
   const [isLoading, setIsLoading] = useState(false);
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
 
   const form = useForm<z.infer<typeof appointmentFormSchema>>({
     resolver: zodResolver(appointmentFormSchema),
@@ -60,17 +68,33 @@ export default function BookAppointmentPage() {
       message: '',
     },
   });
+  
+  useEffect(() => {
+    if (user) {
+        form.setValue('name', user.displayName || '');
+        form.setValue('email', user.email || '');
+    }
+  }, [user, form]);
+
 
   const onSubmit: SubmitHandler<z.infer<typeof appointmentFormSchema>> = (data) => {
     setIsLoading(true);
-    if (!firestore) return;
+    if (!firestore || !user) {
+        toast({
+            variant: "destructive",
+            title: "Authentication Error",
+            description: "You must be logged in to book an appointment.",
+        });
+        setIsLoading(false);
+        return;
+    };
 
     const appointmentData = {
       ...data,
       preferredDate: format(data.preferredDate, 'yyyy-MM-dd'),
       status: 'pending',
       createdAt: serverTimestamp(),
-      userId: user ? user.uid : null,
+      userId: user.uid,
     };
 
     addDocumentNonBlocking(collection(firestore, 'appointments'), appointmentData);
@@ -83,6 +107,14 @@ export default function BookAppointmentPage() {
     form.reset();
     setIsLoading(false);
   };
+  
+    if (isUserLoading || !user) {
+        return (
+            <div className="flex items-center justify-center h-screen">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+        );
+    }
 
   return (
     <div className="container mx-auto py-16 md:py-24">
