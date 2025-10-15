@@ -1,15 +1,11 @@
 
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useForm, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Loader2, Sparkles, Upload, Smile, Meh, Frown, PartyPopper, MessageSquareWarning } from 'lucide-react';
-import {
-  analyzeFeedbackSentiment,
-  AnalyzeFeedbackSentimentOutput,
-} from '@/ai/flows/analyze-feedback-sentiment';
+import { Loader2, Smile, Meh, Frown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -32,37 +28,45 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-
+import { useUser, useFirestore, useStorage } from '@/firebase';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, serverTimestamp } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 const feedbackSchema = z.object({
-  text: z.string().min(10, 'Please provide at least 10 characters of feedback.'),
+  name: z.string().min(2, 'Please enter your name.'),
+  email: z.string().email('Please enter a valid email.'),
+  message: z.string().min(10, 'Please provide at least 10 characters of feedback.'),
   photo: z.any().optional(),
-  satisfactionRating: z.number().min(1).max(3),
+  rating: z.number().min(1).max(3, 'Please select a rating.'),
 });
 
 type FeedbackFormValues = z.infer<typeof feedbackSchema>;
 
 export default function FeedbackPage() {
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<AnalyzeFeedbackSentimentOutput | null>(null);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const storage = useStorage();
 
   const form = useForm<FeedbackFormValues>({
     resolver: zodResolver(feedbackSchema),
     defaultValues: {
-      text: '',
-      satisfactionRating: 2, // Default to neutral
+      name: '',
+      email: '',
+      message: '',
+      rating: 0,
     },
   });
 
-   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files[0]) {
-      const file = event.target.files[0];
-      form.setValue('photo', file);
+  useEffect(() => {
+    if (user) {
+      form.setValue('name', user.displayName || '');
+      form.setValue('email', user.email || '');
     }
-  };
+  }, [user, form]);
 
   const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -72,41 +76,47 @@ export default function FeedbackPage() {
   });
 
   const onSubmit: SubmitHandler<FeedbackFormValues> = async (data) => {
+    if (!firestore || !storage) return;
     setLoading(true);
-    setResult(null);
-
-    let photoDataUri: string | undefined = undefined;
-    if (data.photo && data.photo instanceof File) {
-        try {
-            photoDataUri = await toBase64(data.photo);
-        } catch (error) {
-            console.error("Error converting file to base64:", error);
-            toast({
-                variant: 'destructive',
-                title: 'File Upload Error',
-                description: 'Could not process the uploaded file. Please try again.',
-            });
-            setLoading(false);
-            return;
-        }
-    }
-
 
     try {
-      const response = await analyzeFeedbackSentiment({
-        text: data.text,
-        satisfactionRating: data.satisfactionRating,
-        photoDataUri,
-      });
-      setResult(response);
-       toast({
+      let photoUrl: string | undefined = undefined;
+      if (data.photo && data.photo[0] instanceof File) {
+        const file = data.photo[0] as File;
+        const storageRef = ref(storage, `feedback/${Date.now()}_${file.name}`);
+        const uploadResult = await uploadBytes(storageRef, file);
+        photoUrl = await getDownloadURL(uploadResult.ref);
+      }
+
+      const feedbackData = {
+        name: data.name,
+        email: data.email,
+        message: data.message,
+        rating: data.rating,
+        photoUrl: photoUrl,
+        createdAt: serverTimestamp(),
+        status: 'new',
+        userId: user?.uid || null,
+      };
+
+      addDocumentNonBlocking(collection(firestore, 'feedback'), feedbackData);
+
+      toast({
         title: 'Feedback Submitted!',
         description: 'Thank you for sharing your thoughts with us.',
       });
-      form.reset();
+
+      form.reset({
+        name: user?.displayName || '',
+        email: user?.email || '',
+        message: '',
+        rating: 0,
+        photo: undefined
+      });
       if(fileInputRef.current) fileInputRef.current.value = "";
+
     } catch (error) {
-      console.error('Error analyzing feedback:', error);
+      console.error('Error submitting feedback:', error);
        toast({
         variant: 'destructive',
         title: 'Submission Failed',
@@ -147,7 +157,7 @@ export default function FeedbackPage() {
               <CardContent className="space-y-6">
                 <FormField
                   control={form.control}
-                  name="satisfactionRating"
+                  name="rating"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>How was your experience?</FormLabel>
@@ -175,10 +185,38 @@ export default function FeedbackPage() {
                     </FormItem>
                   )}
                 />
+                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Your Name</FormLabel>
+                        <FormControl>
+                            <Input placeholder="John Doe" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                    />
+                    <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Your Email</FormLabel>
+                        <FormControl>
+                            <Input placeholder="john.doe@example.com" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                    />
+                </div>
 
                 <FormField
                   control={form.control}
-                  name="text"
+                  name="message"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Your Feedback</FormLabel>
@@ -200,11 +238,11 @@ export default function FeedbackPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Attach a photo (optional)</FormLabel>
-                      <FormControl>
-                        <Input type="file" accept="image/*" onChange={handleFileChange} ref={fileInputRef}/>
-                      </FormControl>
+                       <FormControl>
+                          <Input type="file" accept="image/*" {...form.register("photo")} ref={fileInputRef} />
+                       </FormControl>
                       <FormDescription>
-                        A picture can be worth a thousand words.
+                        A picture can be worth a thousand words. (Max 5MB)
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -223,24 +261,9 @@ export default function FeedbackPage() {
             </form>
           </Form>
         </Card>
-        
-        {result && (
-           <Alert className="mt-8 bg-blue-50 border-blue-200">
-             <Sparkles className="h-4 w-4 text-blue-600" />
-             <AlertTitle className="font-bold text-blue-800">AI Analysis Complete</AlertTitle>
-             <AlertDescription className="text-blue-700">
-               <p>Sentiment: <span className="font-semibold">{result.sentiment}</span></p>
-               <p>Category: <span className="font-semibold">{result.category}</span></p>
-               {result.responseNeeded && (
-                 <div className="mt-2 pt-2 border-t border-blue-200">
-                    <p className="font-semibold">Action Required:</p>
-                    <p className="text-sm">{result.summary}</p>
-                 </div>
-               )}
-             </AlertDescription>
-           </Alert>
-        )}
       </div>
     </div>
   );
 }
+
+    

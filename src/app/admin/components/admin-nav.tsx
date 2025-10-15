@@ -1,7 +1,7 @@
 "use client"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, LayoutDashboard, CalendarClock } from "lucide-react";
+import { FileText, LayoutDashboard, CalendarClock, MessageSquare } from "lucide-react";
 
 import {
   Sidebar,
@@ -18,6 +18,7 @@ const adminNavLinks = [
     { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/prescriptions", label: "Prescriptions", icon: FileText },
     { href: "/admin/appointments", label: "Appointments", icon: CalendarClock },
+    { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
 export function AdminNav() {
@@ -47,3 +48,5 @@ export function AdminNav() {
         </Sidebar>
     );
 }
+
+    

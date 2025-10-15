@@ -192,6 +192,54 @@
         "status",
         "createdAt"
       ]
+    },
+    "Feedback": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Feedback",
+      "type": "object",
+      "description": "Represents user feedback submitted through the feedback form.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the feedback entry."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the user providing feedback."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email of the user providing feedback.",
+          "format": "email"
+        },
+        "message": {
+          "type": "string",
+          "description": "The feedback message from the user."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Satisfaction rating from 1 to 3."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional URL of a photo uploaded with the feedback."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the feedback was submitted.",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "description": "The status of the feedback.",
+          "enum": ["new", "read"]
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who submitted feedback, if logged in."
+        }
+      },
+      "required": ["id", "name", "email", "message", "rating", "createdAt", "status"]
     }
   },
   "auth": {
@@ -265,8 +313,19 @@
             }
           ]
         }
+      },
+      {
+        "path": "/feedback/{feedbackId}",
+        "definition": {
+            "entityName": "Feedback",
+            "schema": { "$ref": "#/backend/entities/Feedback" },
+            "description": "Stores user feedback. Admins have full access.",
+            "params": [{ "name": "feedbackId", "description": "Unique ID for the feedback." }]
+        }
       }
     ],
-    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Kwality Optical Vision Hub application. It leverages path-based ownership for private user data and structural segregation to maintain homogeneous security postures.\n\n*   **Users Collection:** The `/users/{userId}` collection stores user profiles, ensuring that only the authenticated user can access their data. Prescription details are also stored here to maintain a 1:1 relationship between User and Prescription.\n*   **Frames Collection:** The `/frames` collection stores frame data, which is publicly accessible for browsing. The app can secure `list` operations using this segregation strategy.\n*   **Appointments Collection:** The `/appointments` collection is added to manage appointment bookings. It is accessible by admins for management and by authenticated users to view their own appointments, using Firestore rules based on the `userId` field.\n*   **QAPs:**\n    *   The segregation of `/frames` (public) and `/users/{userId}` (private) enables simple, secure `list` operations without complex filtering logic.\n*   **Authorization Independence:** The structure uses simple path-based ownership (`/users/{userId}`) which eliminates any need to perform `get()` operations in Firestore rules."
+    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Kwality Optical Vision Hub application. It leverages path-based ownership for private user data and structural segregation to maintain homogeneous security postures.\n\n*   **Users Collection:** The `/users/{userId}` collection stores user profiles, ensuring that only the authenticated user can access their data. Prescription details are also stored here to maintain a 1:1 relationship between User and Prescription.\n*   **Frames Collection:** The `/frames` collection stores frame data, which is publicly accessible for browsing. The app can secure `list` operations using this segregation strategy.\n*   **Appointments Collection:** The `/appointments` collection is added to manage appointment bookings. It is accessible by admins for management and by authenticated users to view their own appointments, using Firestore rules based on the `userId` field.\n*   **Feedback Collection:** The `/feedback` collection is added to store user-submitted feedback. It will be writable by any user but readable only by admins.\n*   **QAPs:**\n    *   The segregation of `/frames` (public) and `/users/{userId}` (private) enables simple, secure `list` operations without complex filtering logic.\n*   **Authorization Independence:** The structure uses simple path-based ownership (`/users/{userId}`) which eliminates any need to perform `get()` operations in Firestore rules."
   }
 }
+
+    
