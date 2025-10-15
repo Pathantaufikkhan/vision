@@ -6,7 +6,7 @@ import * as z from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { useAuth, useUser, initiateEmailSignIn } from '@/firebase';
+import { useAuth, useUser } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { signInWithEmailAndPassword } from 'firebase/auth';
 
 const loginFormSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email address.' }),
@@ -56,24 +57,28 @@ export default function LoginPage() {
     }
   }, [user, router]);
 
-  const onSubmit = (data: LoginFormValues) => {
+  const onSubmit = async (data: LoginFormValues) => {
+    if (!auth) return;
     setIsLoading(true);
     setAuthError(null);
-    initiateEmailSignIn(auth, data.email, data.password);
-    
-    // We can't use .catch here with the non-blocking version, so we have to rely on onAuthStateChanged
-    // This is a simplified approach. A more robust solution might involve a listener for auth errors.
-    setTimeout(() => {
-      if (!auth.currentUser) {
-          setIsLoading(false);
-          setAuthError("Invalid login credentials. Please try again.");
-          toast({
-              variant: "destructive",
-              title: "Login Failed",
-              description: "Invalid login credentials. Please try again.",
-          });
-      }
-    }, 2000); // Wait 2s to check if login was successful
+
+    try {
+        await signInWithEmailAndPassword(auth, data.email, data.password);
+        router.push('/dashboard');
+    } catch (error: any) {
+        let message = "Invalid login credentials. Please try again.";
+        if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+            message = "Invalid email or password. Please check your credentials and try again."
+        }
+        setAuthError(message);
+        toast({
+            variant: "destructive",
+            title: "Login Failed",
+            description: message,
+        });
+    } finally {
+        setIsLoading(false);
+    }
   };
 
   if (isUserLoading || user) {
