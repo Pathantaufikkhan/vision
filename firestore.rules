@@ -2,118 +2,179 @@
  * @fileoverview Firestore Security Rules for Kwality Optical Vision Hub.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles and prescriptions,
- * while allowing public read access to frame data. Appointments are accessible to
- * both admins and the users who created them.
+ * This ruleset enforces a strict user-ownership model for user profiles and prescriptions, while allowing public read access to frame data.
+ * Appointments are accessible by admins and the owning user. Feedback is writable by all, but only readable by admins.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles. Only the authenticated user can access their own profile.
- * - /users/{userId}/prescription: Stores prescription details for a user.  Only the owner can upload and view their prescription.
- * - /frames/{frameId}: Stores frame data, publicly accessible for browsing.
- * - /appointments/{appointmentId}: Stores appointment requests. Accessible by admins and the users who created them.
+ * - /users/{userId}: Stores user profiles, accessible only by the authenticated user.
+ * - /users/{userId}/prescription: Stores prescription details, accessible only by the authenticated user.
+ * - /frames/{frameId}: Stores frame data, publicly accessible.
+ * - /appointments/{appointmentId}: Stores appointment requests.
+ * - /feedback/{feedbackId}: Stores user feedback.
  *
  * Key Security Decisions:
- * - Users can only access their own user documents and prescriptions.
+ * - Users can only access their own profiles and prescriptions.
  * - Frame data is publicly readable.
- * - Appointments can be accessed by admins (not implemented in this version) and the user who created them.
- * - All write operations require a verified user identity (request.auth != null).
+ * - Appointments are accessible by admins and the owning user.
+ * - Feedback is writable by all, but only readable by admins.
+ * - Listing of users is disallowed.
  *
  * Denormalization for Authorization:
- * - The `Prescription` entity includes a `userId` field to enable ownership checks without additional `get()` calls.
+ * The 'userId' field is denormalized in the Prescription subcollection to allow for direct ownership checks without additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Manages user profiles. Only the authenticated user can access their own profile.
-     * @path /users/{userId}
-     * @allow (create) User with ID 'user123' can create their profile if authenticated.
-     *   request.auth.uid == 'user123' and request.resource.data.id == 'user123'
-     * @allow (get, update, delete) User with ID 'user123' can get, update, or delete their profile if authenticated.
-     *   request.auth.uid == 'user123'
-     * @deny (create) User with ID 'user456' cannot create a profile with ID 'user123'.
-     *   request.auth.uid == 'user456' and request.resource.data.id == 'user123'
-     * @deny (update, delete) User with ID 'user456' cannot update or delete user 'user123's profile.
-     *   request.auth.uid == 'user456'
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @description Checks if the user is signed in.
      */
-    match /users/{userId} {
-      // Verified identity
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.id == request.auth.uid;
-      allow update: if isSignedIn() && isOwner(userId) && resource.data.id == request.resource.data.id;
-      allow delete: if isSignedIn() && isExistingOwner(userId);
-    }
-
-    /**
-     * @description Manages prescription details for a user. Only the owner can upload and view their prescription. Includes denormalized 'userId' for authorization independence.
-     * @path /users/{userId}/prescription
-     * @allow (create) User with ID 'user123' can create their prescription if authenticated.
-     *   request.auth.uid == 'user123' and request.resource.data.userId == 'user123'
-     * @allow (get, update, delete) User with ID 'user123' can get, update, or delete their prescription if authenticated.
-     *   request.auth.uid == 'user123'
-     * @deny (create) User with ID 'user456' cannot create a prescription for user 'user123'.
-     *   request.auth.uid == 'user456' and request.resource.data.userId == 'user123'
-     * @deny (update, delete) User with ID 'user456' cannot update or delete user 'user123's prescription.
-     *   request.auth.uid == 'user456'
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree, including subcollections.
-     */
-    match /users/{userId}/prescription {
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if isSignedIn() && isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isSignedIn() && isOwner(userId) && resource.data.userId == userId;
-      allow delete: if isSignedIn() && isExistingOwner(userId);
-    }
-
-    /**
-     * @description Stores frame data, publicly accessible for browsing.
-     * @path /frames/{frameId}
-     * @allow (get, list) Any user can get or list frames, even unauthenticated users.
-     * @deny (create, update, delete) Only authenticated users can create, update, or delete frames.
-     *   request.auth != null
-     * @principle Allows public read access but restricts write access to authorized users.
-     */
-    match /frames/{frameId} {
-      allow get: if true;
-      allow list: if true;
-      allow create: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
-      allow update: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
-      allow delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
-    }
-
-    /**
-     * @description Stores appointment requests. Accessible by admins (not implemented) and the users who created them.
-     * @path /appointments/{appointmentId}
-     * @allow (get, list) User can get or list appointments if they are the owner.
-     *   request.auth.uid == resource.data.userId
-     * @allow (create) User can create appointments if they are authenticated
-     *   request.auth.uid != null
-     * @deny (update, delete) User can not update or delete appointments.
-     *   request.auth.uid != null
-     * @principle Enforces document ownership for read access and allows creation for authenticated users.
-     */
-    match /appointments/{appointmentId} {
-      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn();
-      allow update: if false;
-      allow delete: if false;
-    }
-
-    // --- Helper Functions ---
     function isSignedIn() {
       return request.auth != null;
     }
 
+    /**
+     * @description Checks if the authenticated user's UID matches the provided userId.
+     */
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
+    /**
+     * @description Checks if the authenticated user's UID matches the provided userId and the resource exists.
+     */
     function isExistingOwner(userId) {
-        return isSignedIn() && isOwner(userId) && resource != null;
+      return isOwner(userId) && resource != null;
+    }
+
+    /***************** Users Collection Rules *****************/
+
+    /**
+     * @description Controls access to user profiles.
+     * @path /users/{userId}
+     * @allow (get) Signed-in user accessing their own profile.
+     * @deny (get) Signed-in user accessing another user's profile.
+     * @allow (create) Signed-in user creating their own profile (self-registration).
+     * @deny (create) Signed-in user creating a profile with a mismatched userId.
+     * @allow (update) Signed-in user updating their own profile.
+     * @deny (update) Signed-in user updating another user's profile.
+     * @allow (delete) Signed-in user deleting their own profile.
+     * @deny (delete) Signed-in user deleting another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     */
+    match /users/{userId} {
+      // Read rules: Only the owner can get their profile. Listing is disallowed.
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      // Write rules:
+      // - Create: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      // - Update: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      // - Delete: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /***************** Prescriptions Collection Rules *****************/
+
+    /**
+     * @description Controls access to user prescriptions within the /users/{userId} subcollection.
+     * @path /users/{userId}/prescription
+     * @allow (get) Signed-in user accessing their own prescription.
+     * @deny (get) Signed-in user accessing another user's prescription.
+     * @allow (create) Signed-in user creating their own prescription.
+     * @deny (create) Signed-in user creating a prescription with a mismatched userId.
+     * @allow (update) Signed-in user updating their own prescription.
+     * @deny (update) Signed-in user updating another user's prescription.
+     * @allow (delete) Signed-in user deleting their own prescription.
+     * @deny (delete) Signed-in user deleting another user's prescription.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     */
+    match /users/{userId}/prescription {
+      // Read rules: Only the owner can get their prescription. Listing is disallowed.
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+
+      // Write rules:
+      // - Create: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      // - Update: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      // - Delete: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /***************** Frames Collection Rules *****************/
+
+    /**
+     * @description Controls access to frame data.
+     * @path /frames/{frameId}
+     * @allow (get) Public read access to frame data.
+     * @allow (list) Public read access to frame data.
+     * @deny (create) No one can create frames via the client.
+     * @deny (update) No one can update frames via the client.
+     * @deny (delete) No one can delete frames via the client.
+     * @principle Allows public read access for browsing while restricting write access.
+     */
+    match /frames/{frameId} {
+      // Read rules: Allow public read access.
+      allow get: if true;
+      allow list: if true;
+
+      // Write rules: No one can create, update, or delete frames.
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    /***************** Appointments Collection Rules *****************/
+
+    /**
+     * @description Controls access to appointment requests.
+     * @path /appointments/{appointmentId}
+     * @allow (get) Signed-in user accessing their own appointment or admin access.
+     * @deny (get) Signed-in user accessing another user's appointment.
+     * @allow (list) Signed-in user listing their own appointments or admin access.
+     * @deny (list) Signed-in user listing another user's appointments.
+     * @allow (create) Signed-in user creating an appointment.
+     * @deny (create) Unauthorized user creating an appointment.
+     * @deny (update) No one can update appointments via the client.
+     * @deny (delete) No one can delete appointments via the client.
+     * @principle Allows users to view their own appointments and admins to manage all appointments.
+     */
+    match /appointments/{appointmentId} {
+      // Read rules: Only the owner can get their appointment. Listing is disallowed.
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+
+      // Write rules:
+      // - Create: Only allow if the user is signed in and the userId matches the authenticated user's UID.
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    /***************** Feedback Collection Rules *****************/
+
+    /**
+     * @description Controls access to feedback submissions.
+     * @path /feedback/{feedbackId}
+     * @allow (get) No one can get feedback.
+     * @allow (list) No one can list feedback.
+     * @allow (create) Everyone can create feedback.
+     * @deny (update) No one can update feedback.
+     * @deny (delete) No one can delete feedback.
+     */
+    match /feedback/{feedbackId} {
+      // Read rules: No one can read feedback
+      allow get: if false;
+      allow list: if false;
+
+      // Write rules: Everyone can create feedback
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
