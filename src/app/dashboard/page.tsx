@@ -1,17 +1,52 @@
+
+'use client';
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { users } from "@/lib/data";
-import { ArrowRight, PlusCircle } from "lucide-react";
+import { ArrowRight, PlusCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useUser, useFirestore, useMemoFirebase, useCollection } from "@/firebase";
+import { collection, query, where, limit } from "firebase/firestore";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function DashboardPage() {
-    const currentUser = users[0]; // mock current user
+    const { user, isUserLoading } = useUser();
+    const firestore = useFirestore();
+    const router = useRouter();
+
+    const appointmentsQuery = useMemoFirebase(() => {
+        if (!user || !firestore) return null;
+        return query(
+            collection(firestore, 'appointments'),
+            where('userId', '==', user.uid),
+            where('status', 'in', ['pending', 'confirmed']),
+            limit(1)
+        );
+    }, [user, firestore]);
+
+    const { data: upcomingAppointments, isLoading: appointmentsLoading } = useCollection(appointmentsQuery);
+    const upcomingAppointment = upcomingAppointments?.[0];
+
+    useEffect(() => {
+        if (!isUserLoading && !user) {
+            router.push('/login');
+        }
+    }, [user, isUserLoading, router]);
+
+    if (isUserLoading || !user) {
+        return (
+            <div className="flex items-center justify-center h-full">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+        );
+    }
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {currentUser.name}!</h2>
+        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {user.displayName || 'User'}!</h2>
         <p className="text-muted-foreground">Here's a quick overview of your account.</p>
       </div>
       <Separator />
@@ -34,10 +69,28 @@ export default function DashboardPage() {
                 <CardDescription>Your scheduled visits.</CardDescription>
             </CardHeader>
             <CardContent>
-                <p className="text-sm text-muted-foreground">You have no upcoming appointments.</p>
-                <Button asChild variant="link" className="px-0 mt-2">
-                    <Link href="/contact">Book an Appointment <PlusCircle className="h-4 w-4 ml-1"/></Link>
-                </Button>
+                {appointmentsLoading ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                ) : upcomingAppointment ? (
+                     <div>
+                        <p className="text-sm font-medium">
+                           {upcomingAppointment.service} on {new Date(upcomingAppointment.preferredDate).toLocaleDateString()}
+                        </p>
+                        <p className="text-sm text-muted-foreground capitalize">
+                           Status: {upcomingAppointment.status}
+                        </p>
+                        <Button asChild variant="link" className="px-0 mt-2">
+                           <Link href="/dashboard/appointments">View All Appointments <ArrowRight className="h-4 w-4 ml-1" /></Link>
+                        </Button>
+                    </div>
+                ) : (
+                    <>
+                        <p className="text-sm text-muted-foreground">You have no upcoming appointments.</p>
+                        <Button asChild variant="link" className="px-0 mt-2">
+                            <Link href="/book-appointment">Book an Appointment <PlusCircle className="h-4 w-4 ml-1"/></Link>
+                        </Button>
+                    </>
+                )}
             </CardContent>
         </Card>
       </div>
