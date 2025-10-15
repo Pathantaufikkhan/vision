@@ -15,7 +15,7 @@ import Logo from "@/components/logo";
 import { cn } from "@/lib/utils";
 
 const adminNavLinks = [
-    { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/prescriptions", label: "Prescriptions", icon: FileText },
 ];
 
@@ -30,7 +30,7 @@ export function AdminNav() {
             <SidebarMenu>
               {adminNavLinks.map(link => (
                 <SidebarMenuItem key={link.href}>
-                  <Link href={link.href} passHref>
+                  <Link href={link.href}>
                     <SidebarMenuButton 
                       className={cn(pathname === link.href ? "bg-primary/10 text-primary" : "")}
                       isActive={pathname === link.href}

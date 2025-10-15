@@ -60,7 +60,7 @@ export default function Home() {
               </Link>
             </Button>
             <Button asChild size="lg" variant="secondary">
-              <Link href="/admin/prescriptions">
+              <Link href="/contact">
                 Book an Appointment <PlusCircle className="ml-2" />
               </Link>
             </Button>
