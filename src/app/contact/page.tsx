@@ -23,12 +23,16 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
-import { MapPin, Phone, Mail, CalendarIcon, Clock } from 'lucide-react';
+import { MapPin, Phone, Mail, CalendarIcon, Loader2 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { useFirestore, useUser } from '@/firebase';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, serverTimestamp } from 'firebase/firestore';
+import { useState } from 'react';
 
 const appointmentFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters.'),
@@ -42,21 +46,42 @@ const appointmentFormSchema = z.object({
 });
 
 export default function ContactPage() {
+  const [isLoading, setIsLoading] = useState(false);
+  const firestore = useFirestore();
+  const { user } = useUser();
+
   const form = useForm<z.infer<typeof appointmentFormSchema>>({
     resolver: zodResolver(appointmentFormSchema),
     defaultValues: {
       name: '',
       email: '',
+      service: '',
+      preferredTime: '',
+      message: '',
     },
   });
 
   const onSubmit: SubmitHandler<z.infer<typeof appointmentFormSchema>> = (data) => {
-    console.log(data);
+    setIsLoading(true);
+    if (!firestore) return;
+
+    const appointmentData = {
+      ...data,
+      preferredDate: format(data.preferredDate, 'yyyy-MM-dd'),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      userId: user ? user.uid : null,
+    };
+
+    addDocumentNonBlocking(collection(firestore, 'appointments'), appointmentData);
+
     toast({
       title: 'Appointment Requested!',
       description: "We've received your request and will contact you shortly to confirm.",
     });
+
     form.reset();
+    setIsLoading(false);
   };
 
   return (
@@ -258,8 +283,8 @@ export default function ContactPage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full">
-                  Request Appointment
+                <Button type="submit" className="w-full" disabled={isLoading}>
+                  {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Request Appointment'}
                 </Button>
               </form>
             </Form>
@@ -269,4 +294,3 @@ export default function ContactPage() {
     </div>
   );
 }
-

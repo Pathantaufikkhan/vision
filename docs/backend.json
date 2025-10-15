@@ -125,6 +125,73 @@
         "material",
         "lensType"
       ]
+    },
+    "Appointment": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Appointment",
+      "type": "object",
+      "description": "Represents an appointment request from a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Appointment entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the person requesting the appointment."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email of the person requesting the appointment.",
+          "format": "email"
+        },
+        "service": {
+          "type": "string",
+          "description": "The service requested for the appointment."
+        },
+        "preferredDate": {
+          "type": "string",
+          "description": "The user's preferred date for the appointment.",
+          "format": "date"
+        },
+        "preferredTime": {
+          "type": "string",
+          "description": "The user's preferred time slot."
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional message from the user."
+        },
+        "status": {
+          "type": "string",
+          "description": "The status of the appointment.",
+          "enum": [
+            "pending",
+            "confirmed",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The timestamp when the appointment was created.",
+          "format": "date-time"
+        },
+        "userId": {
+            "type": "string",
+            "description": "ID of the user who booked the appointment, if logged in."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "service",
+        "preferredDate",
+        "preferredTime",
+        "status",
+        "createdAt"
+      ]
     }
   },
   "auth": {
@@ -182,8 +249,24 @@
             }
           ]
         }
+      },
+      {
+        "path": "/appointments/{appointmentId}",
+        "definition": {
+          "entityName": "Appointment",
+          "schema": {
+            "$ref": "#/backend/entities/Appointment"
+          },
+          "description": "Stores appointment requests. Admins have full access, while users can view their own appointments.",
+          "params": [
+            {
+              "name": "appointmentId",
+              "description": "The unique identifier for the appointment."
+            }
+          ]
+        }
       }
     ],
-    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Kwality Optical Vision Hub application. It leverages path-based ownership for private user data and structural segregation to maintain homogeneous security postures.\n\n*   **Users Collection:** The `/users/{userId}` collection stores user profiles, ensuring that only the authenticated user can access their data. Prescription details are also stored here to maintain a 1:1 relationship between User and Prescription.\n*   **Frames Collection:** The `/frames` collection stores frame data, which is publicly accessible for browsing. The app can secure `list` operations using this segregation strategy.\n*   **QAPs:**\n    *   The segregation of `/frames` (public) and `/users/{userId}` (private) enables simple, secure `list` operations without complex filtering logic.\n*   **Authorization Independence:** The structure uses simple path-based ownership (`/users/{userId}`) which eliminates any need to perform `get()` operations in Firestore rules."
+    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Kwality Optical Vision Hub application. It leverages path-based ownership for private user data and structural segregation to maintain homogeneous security postures.\n\n*   **Users Collection:** The `/users/{userId}` collection stores user profiles, ensuring that only the authenticated user can access their data. Prescription details are also stored here to maintain a 1:1 relationship between User and Prescription.\n*   **Frames Collection:** The `/frames` collection stores frame data, which is publicly accessible for browsing. The app can secure `list` operations using this segregation strategy.\n*   **Appointments Collection:** The `/appointments` collection is added to manage appointment bookings. It is accessible by admins for management and by authenticated users to view their own appointments, using Firestore rules based on the `userId` field.\n*   **QAPs:**\n    *   The segregation of `/frames` (public) and `/users/{userId}` (private) enables simple, secure `list` operations without complex filtering logic.\n*   **Authorization Independence:** The structure uses simple path-based ownership (`/users/{userId}`) which eliminates any need to perform `get()` operations in Firestore rules."
   }
 }
