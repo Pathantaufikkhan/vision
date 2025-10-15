@@ -17,8 +17,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Download, Eye, FileText, Loader2 } from 'lucide-react';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collectionGroup, query, getDocs, getFirestore } from 'firebase/firestore';
+import { collection, collectionGroup, query, getDocs, getFirestore } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 
@@ -46,20 +45,22 @@ export default function AdminPrescriptionsPage() {
         
         // In a real app with many users, you wouldn't fetch all users like this.
         // This is simplified for demonstration. You'd likely denormalize userName
-        // onto the prescription document.
+        // onto the prescription document when it's created.
         const usersSnap = await getDocs(collection(firestore, 'users'));
         const usersData = usersSnap.docs.reduce((acc, doc) => {
-            acc[doc.id] = doc.data();
+            const data = doc.data();
+            acc[doc.id] = data;
             return acc;
         }, {} as {[key: string]: any});
 
         const fetchedPrescriptions = prescriptionSnap.docs.map(doc => {
             const data = doc.data();
             const user = usersData[data.userId];
+            const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown User';
             return {
                 id: doc.id,
                 userId: data.userId,
-                userName: user?.firstName ? `${user.firstName} ${user.lastName}` : 'Unknown User',
+                userName: userName,
                 patientName: data.details.patientName,
                 dateUploaded: format(data.uploadDate.toDate(), 'PPP'),
                 fileName: data.details.fileName,
@@ -74,7 +75,9 @@ export default function AdminPrescriptionsPage() {
       }
     };
 
-    fetchPrescriptions();
+    if (firestore) {
+      fetchPrescriptions();
+    }
   }, [firestore]);
 
 
