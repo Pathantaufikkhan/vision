@@ -2,30 +2,37 @@
  * @fileoverview Firestore Security Rules for Kwality Optical Vision Hub.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles and prescriptions, while allowing public read access to frame data.
- * Appointments are accessible to admins and the users who created them.
+ * This ruleset enforces a user-ownership model for user profiles and prescriptions,
+ * and provides public read access to frame data. Appointments can be created by anyone (signed in or not),
+ * but only the user who created the appointment or an admin can modify/delete it.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles.
- * - /users/{userId}/prescription: Stores prescription data specific to a user.
- * - /frames/{frameId}: Stores publicly accessible frame data.
- * - /appointments/{appointmentId}: Stores appointment data, with access control based on user ID.
+ * - /users/{userId}: Stores user profiles. Only the authenticated user can access their own profile.
+ * - /users/{userId}/prescription: Stores prescription details for a user. Only the owner can access their prescription.
+ * - /frames/{frameId}: Stores frame data, publicly accessible for browsing.
+ * - /appointments/{appointmentId}: Stores appointment requests, accessible by admins and the requesting user.
  *
  * Key Security Decisions:
- * - Users can only access their own profile and prescription data.
- * - Frame data is publicly readable.
- * - Appointments can be managed by admins (not implemented in this prototype) and viewed/modified by their owners.
- * - Denormalization: The 'userId' field is used within the Prescription to ensure authorization independence
+ * - User listing is disallowed.
+ * - Public read access is granted to frame data for browsing.
+ * - Appointments are secured by checking the 'userId' field against the authenticated user's UID.
+ * - Data type and schema validation is not enforced in this prototyping phase, except for authorization-critical fields.
+ *
+ * Denormalization for Authorization:
+ * - The 'userId' field is denormalized in the Prescription and Appointment documents to enable direct ownership checks without additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Secure user profiles. Only the authenticated user can access their own profile.
+     * @description Allows access to user profiles.
      * @path /users/{userId}
-     * @allow (get, create, update, delete) - Authenticated user with matching userId.
-     * @deny (get, create, update, delete) - Any other user.
+     * @allow (get, list) if the authenticated user's ID matches the requested userId.
+     * @allow (create) if the authenticated user's ID matches the requested userId.
+     * @allow (update, delete) if the authenticated user's ID matches the requested userId and the document exists.
+     * @deny (get, list) if the authenticated user is not signed in.
+     * @deny (create, update, delete) if the authenticated user is not signed in.
      * @principle Enforces document ownership for all operations.
      */
     match /users/{userId} {
@@ -37,6 +44,10 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
       allow create: if isSignedIn() && isOwner(userId);
@@ -45,10 +56,13 @@ service cloud.firestore {
     }
 
     /**
-     * @description Secure prescription data within a user's profile. Only the authenticated user can access their own prescription.
+     * @description Allows access to prescription details for a user.
      * @path /users/{userId}/prescription
-     * @allow (get, create, update, delete) - Authenticated user with matching userId.
-     * @deny (get, create, update, delete) - Any other user.
+     * @allow (get, list) if the authenticated user's ID matches the requested userId.
+     * @allow (create) if the authenticated user's ID matches the requested userId.
+     * @allow (update, delete) if the authenticated user's ID matches the requested userId and the document exists.
+     * @deny (get, list) if the authenticated user is not signed in.
+     * @deny (create, update, delete) if the authenticated user is not signed in or if the userId does not match the authenticated user's ID.
      * @principle Enforces document ownership for all operations.
      */
     match /users/{userId}/prescription/{prescriptionId} {
@@ -58,6 +72,10 @@ service cloud.firestore {
 
       function isOwner(userId) {
         return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(resource);
       }
 
       allow get: if isSignedIn() && isOwner(userId);
@@ -70,34 +88,34 @@ service cloud.firestore {
     /**
      * @description Allows public read access to frame data.
      * @path /frames/{frameId}
-     * @allow (get, list) - Any user, authenticated or not.
-     * @deny (create, update, delete) - All users (owner-only writes are not yet implemented).
-     * @principle Allows public reads with restricted writes.
+     * @allow get, list: if true;
+     * @deny create, update, delete: if false; // TODO: Add admin validation if needed.
+     * @principle Allows public read access while restricting write access.
      */
     match /frames/{frameId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow create: if false; // TODO: Add admin validation if needed.
+      allow update: if false; // TODO: Add admin validation if needed.
+      allow delete: if false; // TODO: Add admin validation if needed.
     }
 
     /**
-     * @description Secures appointment requests. Admins have full access, while users can only view their own appointments.
+     * @description Allows access to appointment requests.
      * @path /appointments/{appointmentId}
-     * @allow (get) - Authenticated user if they are the owner.
-     * @allow (create, update, delete) - Authenticated user if they are the owner of the appointment.
-     * @deny (create, update, delete) - If the user is not the owner of the appointment.
-     * @principle Enforces ownership for all operations.
+     * @allow (get, list) if the authenticated user's ID matches the userId on the appointment document.
+     * @allow (create) if the incoming data contains the userId.
+     * @allow (update, delete) if the authenticated user's ID matches the userId on the appointment document and the document exists.
+     * @deny (get, list) if the authenticated user is not signed in or if their ID does not match the appointment's userId.
+     * @deny (create, update, delete) if the authenticated user is not signed in or does not own the appointment.
+     * @principle Enforces document ownership for updates and deletes, allows public creation, and allows listing of own appointments.
      */
     match /appointments/{appointmentId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      allow get: if isSignedIn() && request.auth.uid == resource.data.userId;
-      allow list: if false;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && request.auth.uid == resource.data.userId;
-      allow delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
   }
 }
