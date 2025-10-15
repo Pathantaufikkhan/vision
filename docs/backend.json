@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the Kwality Optical Vision Hub.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "The user's first name."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "The user's last name."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "phone": {
+          "type": "string",
+          "description": "The user's phone number."
+        },
+        "prescriptionId": {
+          "type": "string",
+          "description": "Reference to Prescription. (Relationship: User 1:1 Prescription)"
+        },
+        "favoriteFrameIds": {
+          "type": "array",
+          "description": "References to Frames. (Relationship: User N:N Frame)",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "firstName",
+        "lastName",
+        "email",
+        "phone"
+      ]
+    },
+    "Prescription": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Prescription",
+      "type": "object",
+      "description": "Represents a user's eye prescription.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Prescription entity."
+        },
+        "uploadDate": {
+          "type": "string",
+          "description": "The date when the prescription was uploaded.",
+          "format": "date-time"
+        },
+        "details": {
+          "type": "string",
+          "description": "Detailed information about the eye prescription."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:1 Prescription)"
+        }
+      },
+      "required": [
+        "id",
+        "uploadDate",
+        "details"
+      ]
+    },
+    "Frame": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Frame",
+      "type": "object",
+      "description": "Represents a frame available for purchase.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Frame entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the frame."
+        },
+        "brand": {
+          "type": "string",
+          "description": "The brand of the frame."
+        },
+        "shape": {
+          "type": "string",
+          "description": "The shape of the frame (e.g., round, square)."
+        },
+        "gender": {
+          "type": "string",
+          "description": "The target gender for the frame (e.g., male, female, unisex)."
+        },
+        "material": {
+          "type": "string",
+          "description": "The material of the frame (e.g., metal, plastic)."
+        },
+        "lensType": {
+          "type": "string",
+          "description": "The type of lens that the frame is designed for (e.g., single vision, progressive)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "URL of the image of the frame."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "brand",
+        "shape",
+        "gender",
+        "material",
+        "lensType"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Only the authenticated user can access their own profile.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/prescription",
+        "definition": {
+          "entityName": "Prescription",
+          "schema": {
+            "$ref": "#/backend/entities/Prescription"
+          },
+          "description": "Stores prescription details for a user.  This subcollection enforces that only the owner can upload and view their prescription. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/frames/{frameId}",
+        "definition": {
+          "entityName": "Frame",
+          "schema": {
+            "$ref": "#/backend/entities/Frame"
+          },
+          "description": "Stores frame data, publicly accessible for browsing.",
+          "params": [
+            {
+              "name": "frameId",
+              "description": "The unique identifier for the frame."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Kwality Optical Vision Hub application. It leverages path-based ownership for private user data and structural segregation to maintain homogeneous security postures.\n\n*   **Users Collection:** The `/users/{userId}` collection stores user profiles, ensuring that only the authenticated user can access their data. Prescription details are also stored here to maintain a 1:1 relationship between User and Prescription.\n*   **Frames Collection:** The `/frames` collection stores frame data, which is publicly accessible for browsing. The app can secure `list` operations using this segregation strategy.\n*   **QAPs:**\n    *   The segregation of `/frames` (public) and `/users/{userId}` (private) enables simple, secure `list` operations without complex filtering logic.\n*   **Authorization Independence:** The structure uses simple path-based ownership (`/users/{userId}`) which eliminates any need to perform `get()` operations in Firestore rules."
+  }
+}
