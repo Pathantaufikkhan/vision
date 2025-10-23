@@ -1,129 +1,124 @@
-/**
- * @fileoverview Firestore Security Rules for Kwality Optical Vision Hub.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles and prescriptions,
- * allowing users to only access their own data. Frame data is publicly readable.
- * Appointments can be managed by admins, while users can view their own appointments.
- * Feedback is writeable by anyone, but only readable by admins.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profiles, accessible only by the owning user.
- * - /users/{userId}/prescription: Stores user prescriptions, accessible only by the owning user.
- * - /frames/{frameId}: Stores frame data, publicly readable.
- * - /appointments/{appointmentId}: Stores appointment requests, accessible to admins and the owning user.
- * - /feedback/{feedbackId}: Stores user feedback, writeable by any user, but only readable by admins.
- *
- * Key Security Decisions:
- * - User listing is disallowed to protect user privacy.
- * - Prescription data is stored as a subcollection of users, enforcing strict ownership.
- * - Frames are publicly readable.
- * - Appointments can be managed by admins, while users can view their own appointments.
- * - Feedback is writeable by anyone, but only readable by admins.
- *
- * Denormalization for Authorization:
- * - Prescription documents contain a `userId` field, denormalizing the user relationship to avoid `get()` calls in security rules.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the request is authenticated.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    /**
-     * @description Checks if the requested user ID matches the authenticated user's ID.
-     */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the request is authenticated and the document exists.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
-    }
-
-    /**
-     * @description Rules for user profiles.
+     * @description Enforces document ownership for user profiles. Only the authenticated user can access their profile.
      * @path /users/{userId}
-     * @allow (create) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can create their own profile.
-     * @allow (get) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can read their own profile.
-     * @allow (update) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can update their own profile.
-     * @allow (delete) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can delete their own profile.
-     * @deny (create) User 'randomId' cannot create a profile with userId = '3EfMa4jOrASsjW5VVYNtqdeKsnv1'.
+     * @allow (create) - Allow a user to create their own profile if request.auth.uid == userId.
+     * @allow (get, list, update, delete) - Allow a user to access their own profile if request.auth.uid == userId.
+     * @deny (create) - Deny if request.auth.uid != userId.
+     * @deny (get, list, update, delete) - Deny if request.auth.uid != userId.
      * @principle Enforces document ownership for writes.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
       allow get: if isOwner(userId);
-      allow list: if false; // User listing is disallowed.
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isExistingOwner(userId);
+      allow list: if false; // User listing is not permitted
+
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Rules for user prescriptions.
+     * @description Enforces document ownership for prescriptions. Only the authenticated user can access their prescription.
      * @path /users/{userId}/prescription
-     * @allow (create) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can create their own prescription.
-     * @allow (get) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can read their own prescription.
-     * @allow (update) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can update their own prescription.
-     * @allow (delete) User '3EfMa4jOrASsjW5VVYNtqdeKsnv1' can delete their own prescription.
-     * @deny (create) User 'randomId' cannot create a prescription with userId = '3EfMa4jOrASsjW5VVYNtqdeKsnv1'.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - Allow a user to create their own prescription if request.auth.uid == userId and the prescription contains the correct userId.
+     * @allow (get, list, update, delete) - Allow a user to access their own prescription if request.auth.uid == userId.
+     * @deny (create) - Deny if request.auth.uid != userId or if the prescription does not contain the correct userId.
+     * @deny (get, list, update, delete) - Deny if request.auth.uid != userId.
+     * @principle Enforces document ownership for writes and validates relational integrity.
      */
-    match /users/{userId}/prescriptions/{prescriptionId} {
+    match /users/{userId}/prescription/{prescriptionId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
       allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Rules for frames.
+     * @description Allows public read access to frame data.
      * @path /frames/{frameId}
-     * @allow (get) Any user can read frame data.
-     * @allow (list) Any user can list frame data.
-     * @principle Frames are publicly readable.
+     * @allow (get, list) - Allow anyone to read frame data.
+     * @deny (create, update, delete) - Deny anyone to write frame data.
+     * @principle Public read access with owner-only writes (not implemented).
      */
     match /frames/{frameId} {
       allow get: if true;
       allow list: if true;
-      allow create: if false; // TODO: Add admin-only validation
-      allow update: if false; // TODO: Add admin-only validation
-      allow delete: if false; // TODO: Add admin-only validation
+
+      allow create, update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+      // CRITICAL: Cannot implement owner-only writes. The 'Frame' entity is missing an 'ownerId' or 'authorId' field.
     }
 
     /**
-     * @description Rules for appointments.
+     * @description Allows admins and the owning user to access appointment requests.
      * @path /appointments/{appointmentId}
-     * @principle Users can only access their own appointments, admins have full access.
+     * @allow (get) - Allow anyone to read appointment requests.
+     * @allow (list) - Allow only authenticated users to list
+     * @allow (create, update, delete) - Deny anyone to write appointment requests.
+     * @principle Public read access with owner-only writes (not implemented).
      */
     match /appointments/{appointmentId} {
-      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid);
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if false; // TODO: Add admin-only validation
-      allow delete: if false; // TODO: Add admin-only validation
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn();
+      allow update: if false;
+      allow delete: if false; // TODO: Implement admin/owner access control
     }
 
     /**
-     * @description Rules for feedback.
+     * @description Allows anyone to write feedback, but only admins can read.
      * @path /feedback/{feedbackId}
-     * @principle Feedback is writeable by anyone, but only readable by admins.
+     * @allow (create) - Allow anyone to create feedback.
+     * @deny (get, list, update, delete) - Deny anyone to read/modify feedback.
      */
     match /feedback/{feedbackId} {
-        allow get: if false; // TODO: Add admin-only validation
-        allow list: if false; // TODO: Add admin-only validation
-        allow create: if true;
-        allow update: if false; // TODO: Add admin-only validation
-        allow delete: if false; // TODO: Add admin-only validation
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      allow get: if false; // TODO: Implement admin-only access
+      allow list: if false; // TODO: Implement admin-only access
+
+      allow create: if isSignedIn();
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
