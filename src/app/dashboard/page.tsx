@@ -53,7 +53,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {userProfile?.firstName || user.displayName || 'User'}!</h2>
+        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {userProfile?.firstName || user?.displayName || 'User'}!</h2>
         <p className="text-muted-foreground">Here's a quick overview of your account.</p>
       </div>
       <Separator />
