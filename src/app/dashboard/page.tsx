@@ -6,8 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { ArrowRight, PlusCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useUser, useFirestore, useMemoFirebase, useCollection } from "@/firebase";
-import { collection, query, where, limit } from "firebase/firestore";
+import { useUser, useFirestore, useMemoFirebase, useCollection, useDoc } from "@/firebase";
+import { collection, query, where, limit, doc } from "firebase/firestore";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
@@ -15,6 +15,13 @@ export default function DashboardPage() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
     const router = useRouter();
+
+    const userDocRef = useMemoFirebase(
+        () => (user && firestore ? doc(firestore, 'users', user.uid) : null),
+        [user, firestore]
+    );
+    const { data: userProfile, isLoading: isProfileLoading } = useDoc(userDocRef);
+
 
     const appointmentsQuery = useMemoFirebase(() => {
         if (!user || !firestore) return null;
@@ -35,7 +42,7 @@ export default function DashboardPage() {
         }
     }, [user, isUserLoading, router]);
 
-    if (isUserLoading || !user) {
+    if (isUserLoading || isProfileLoading || !user) {
         return (
             <div className="flex items-center justify-center h-full">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -46,7 +53,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {user.displayName || 'User'}!</h2>
+        <h2 className="text-2xl font-headline font-bold text-accent">Welcome back, {userProfile?.firstName || user.displayName || 'User'}!</h2>
         <p className="text-muted-foreground">Here's a quick overview of your account.</p>
       </div>
       <Separator />
