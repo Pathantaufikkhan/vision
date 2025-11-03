@@ -14,19 +14,16 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Rules for the /users collection as a whole
     match /users/{document=**} {
       allow list: if isAdmin();
     }
 
-    // Rules for individual user documents
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId);
       allow update: if isOwner(userId) || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
 
-      // Rules for the prescriptions subcollection
       match /prescriptions/{prescriptionId} {
         allow read, list, create, update: if isOwner(userId);
         allow delete: if isOwner(userId) || isAdmin();
@@ -39,7 +36,7 @@ service cloud.firestore {
     }
 
     match /appointments/{appointmentId} {
-      allow get: if isSignedIn();
+      allow get: if isSignedIn() || isAdmin();
       allow list: if isAdmin();
       allow create: if isSignedIn();
       allow update, delete: if isAdmin();
