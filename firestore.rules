@@ -14,85 +14,41 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    /**
-     * @description Enforces document ownership for user profiles. Only the authenticated user can access their profile.
-     * @path /users/{userId}
-     * @allow (create) - Allow a user to create their own profile if request.auth.uid == userId.
-     * @allow (get, list, update, delete) - Allow a user to access their own profile if request.auth.uid == userId.
-     * @deny (create) - Deny if request.auth.uid != userId.
-     * @deny (get, list, update, delete) - Deny if request.auth.uid != userId.
-     * @principle Enforces document ownership for writes.
-     */
+    // Rules for the /users collection as a whole
+    match /users/{document=**} {
+      allow list: if isAdmin();
+    }
+
+    // Rules for individual user documents
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
-      allow list: if isAdmin(); 
-
       allow create: if isOwner(userId);
       allow update: if isOwner(userId) || isAdmin();
       allow delete: if isOwner(userId) || isAdmin();
+
+      // Rules for the prescriptions subcollection
+      match /prescriptions/{prescriptionId} {
+        allow read, list, create, update: if isOwner(userId);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
     }
 
-    /**
-     * @description Enforces document ownership for prescriptions. Only the authenticated user can access their prescription.
-     * @path /users/{userId}/prescription
-     * @allow (create) - Allow a user to create their own prescription if request.auth.uid == userId and the prescription contains the correct userId.
-     * @allow (get, list, update, delete) - Allow a user to access their own prescription if request.auth.uid == userId.
-     * @deny (create) - Deny if request.auth.uid != userId or if the prescription does not contain the correct userId.
-     * @deny (get, list, update, delete) - Deny if request.auth.uid != userId.
-     * @principle Enforces document ownership for writes and validates relational integrity.
-     */
-    match /users/{userId}/prescriptions/{prescriptionId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId) || isAdmin();
-    }
-
-    /**
-     * @description Allows public read access to frame data.
-     * @path /frames/{frameId}
-     * @allow (get, list) - Allow anyone to read frame data.
-     * @deny (create, update, delete) - Deny anyone to write frame data.
-     * @principle Public read access with owner-only writes (not implemented).
-     */
     match /frames/{frameId} {
-      allow get: if true;
-      allow list: if true;
-
-      allow create, update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
-      // CRITICAL: Cannot implement owner-only writes. The 'Frame' entity is missing an 'ownerId' or 'authorId' field.
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
     }
 
-    /**
-     * @description Allows admins and the owning user to access appointment requests.
-     * @path /appointments/{appointmentId}
-     * @allow (get) - Allow anyone to read appointment requests.
-     * @allow (list) - Allow only authenticated users to list
-     * @allow (create, update, delete) - Deny anyone to write appointment requests.
-     * @principle Public read access with owner-only writes (not implemented).
-     */
     match /appointments/{appointmentId} {
       allow get: if isSignedIn();
       allow list: if isAdmin();
-
       allow create: if isSignedIn();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow update, delete: if isAdmin();
     }
 
-    /**
-     * @description Allows anyone to write feedback, but only admins can read.
-     * @path /feedback/{feedbackId}
-     * @allow (create) - Allow anyone to create feedback.
-     * @deny (get, list, update, delete) - Deny anyone to read/modify feedback.
-     */
     match /feedback/{feedbackId} {
-      allow get: if isAdmin();
-      allow list: if isAdmin();
-
+      allow get, list: if isAdmin();
       allow create: if isSignedIn();
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow update, delete: if isAdmin();
     }
   }
 }
