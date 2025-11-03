@@ -19,9 +19,9 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Download, Eye, FileText, Loader2 } from 'lucide-react';
-import { collection, collectionGroup, query, getDocs } from 'firebase/firestore';
+import { collection, collectionGroup, query, getDocs, getFirestore } from 'firebase/firestore';
 import { format } from 'date-fns';
-import { useFirestore, useUser } from '@/firebase';
+import { useUser } from '@/firebase';
 
 type Prescription = {
     id: string;
@@ -36,68 +36,67 @@ type Prescription = {
 export default function AdminPrescriptionsPage() {
   const [prescriptionsWithUsers, setPrescriptionsWithUsers] = useState<Prescription[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const firestore = useFirestore();
+  const [isDataLoading, setIsDataLoading] = useState(false);
   const { user, isUserLoading } = useUser();
   const [isAdmin, setIsAdmin] = React.useState(false);
-  const [isCheckingAdmin, setIsCheckingAdmin] = React.useState(true);
+  const firestore = getFirestore();
 
   React.useEffect(() => {
-    if (isUserLoading) return;
-    if (user) {
-      user.getIdTokenResult().then(idTokenResult => {
-        setIsAdmin(!!idTokenResult.claims.admin);
-        setIsCheckingAdmin(false);
-      });
-    } else {
-      setIsCheckingAdmin(false);
-    }
-  }, [user, isUserLoading]);
-
-  useEffect(() => {
-    const fetchPrescriptions = async () => {
-      if (!firestore || !isAdmin) {
-        setIsLoading(false);
-        return;
-      }
+    const checkAdminStatus = async () => {
       setIsLoading(true);
-      try {
-        const prescriptionsQuery = query(collectionGroup(firestore, 'prescriptions'));
-        const prescriptionSnap = await getDocs(prescriptionsQuery);
-        
-        const usersSnap = await getDocs(collection(firestore, 'users'));
-        const usersData = usersSnap.docs.reduce((acc, doc) => {
-            const data = doc.data();
-            acc[doc.id] = data;
-            return acc;
-        }, {} as {[key: string]: any});
-
-        const fetchedPrescriptions = prescriptionSnap.docs.map(doc => {
-            const data = doc.data();
-            const user = usersData[data.userId];
-            const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown User';
-            return {
-                id: doc.id,
-                userId: data.userId,
-                userName: userName,
-                patientName: data.details.patientName,
-                dateUploaded: format(data.uploadDate.toDate(), 'PPP'),
-                fileName: data.details.fileName,
-                fileUrl: data.details.fileUrl,
-            };
-        });
-        setPrescriptionsWithUsers(fetchedPrescriptions);
-      } catch (error) {
-        console.error("Error fetching prescriptions:", error);
-      } finally {
+      if (isUserLoading) return;
+      if (user) {
+        const idTokenResult = await user.getIdTokenResult();
+        const userIsAdmin = !!idTokenResult.claims.admin;
+        setIsAdmin(userIsAdmin);
+        if (userIsAdmin) {
+          fetchPrescriptions();
+        } else {
+          setIsLoading(false);
+        }
+      } else {
+        setIsAdmin(false);
         setIsLoading(false);
       }
     };
-    
-    if(!isCheckingAdmin) {
-        fetchPrescriptions();
-    }
-  }, [firestore, isAdmin, isCheckingAdmin]);
+    checkAdminStatus();
+  }, [user, isUserLoading]);
 
+  const fetchPrescriptions = async () => {
+    setIsDataLoading(true);
+    try {
+      const prescriptionsQuery = query(collectionGroup(firestore, 'prescriptions'));
+      const prescriptionSnap = await getDocs(prescriptionsQuery);
+      
+      const usersSnap = await getDocs(collection(firestore, 'users'));
+      const usersData = usersSnap.docs.reduce((acc, doc) => {
+          const data = doc.data();
+          acc[doc.id] = data;
+          return acc;
+      }, {} as {[key: string]: any});
+
+      const fetchedPrescriptions = prescriptionSnap.docs.map(doc => {
+          const data = doc.data();
+          const user = usersData[data.userId];
+          const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown User';
+          return {
+              id: doc.id,
+              userId: data.userId,
+              userName: userName,
+              patientName: data.details.patientName,
+              dateUploaded: format(data.uploadDate.toDate(), 'PPP'),
+              fileName: data.details.fileName,
+              fileUrl: data.details.fileUrl,
+          };
+      });
+      setPrescriptionsWithUsers(fetchedPrescriptions);
+    } catch (error) {
+      console.error("Error fetching prescriptions:", error);
+    } finally {
+      setIsDataLoading(false);
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="container mx-auto py-8">
@@ -120,7 +119,7 @@ export default function AdminPrescriptionsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isCheckingAdmin || isLoading ? (
+          {isLoading ? (
             <div className="flex justify-center items-center h-48">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -140,7 +139,13 @@ export default function AdminPrescriptionsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {prescriptionsWithUsers.length > 0 ? (
+                {isDataLoading ? (
+                   <TableRow>
+                    <TableCell colSpan={5} className="h-24 text-center">
+                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                    </TableCell>
+                  </TableRow>
+                ) : prescriptionsWithUsers.length > 0 ? (
                   prescriptionsWithUsers.map((prescription) => (
                     <TableRow key={prescription.id}>
                       <TableCell className="font-medium">{prescription.userName}</TableCell>

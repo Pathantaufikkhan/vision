@@ -1,3 +1,4 @@
+
 'use client';
 
 import {
@@ -40,6 +41,8 @@ export default function AdminAppointmentsPage() {
         setIsCheckingAdmin(false);
       });
     } else {
+      // Not logged in, so not an admin.
+      setIsAdmin(false);
       setIsCheckingAdmin(false);
     }
   }, [user, isUserLoading]);
@@ -94,7 +97,7 @@ export default function AdminAppointmentsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {isUserLoading || isCheckingAdmin ? (
              <div className="flex justify-center items-center h-48">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
              </div>
@@ -116,7 +119,13 @@ export default function AdminAppointmentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {appointments && appointments.length > 0 ? (
+                {appointmentsLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center h-24">
+                       <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                    </TableCell>
+                  </TableRow>
+                ) : appointments && appointments.length > 0 ? (
                   appointments.map((appt) => (
                     <TableRow key={appt.id}>
                       <TableCell className="font-medium">{appt.name}</TableCell>
