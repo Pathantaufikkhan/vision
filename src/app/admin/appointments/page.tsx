@@ -23,19 +23,26 @@ import { collection, doc, orderBy, query } from 'firebase/firestore';
 import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import React from 'react';
 
 export default function AdminAppointmentsPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const [isAdmin, setIsAdmin] = React.useState(false);
+  const [isCheckingAdmin, setIsCheckingAdmin] = React.useState(true);
+
 
   React.useEffect(() => {
+    if (isUserLoading) return;
     if (user) {
       user.getIdTokenResult().then(idTokenResult => {
         setIsAdmin(!!idTokenResult.claims.admin);
+        setIsCheckingAdmin(false);
       });
+    } else {
+      setIsCheckingAdmin(false);
     }
-  }, [user]);
+  }, [user, isUserLoading]);
 
   const appointmentsQuery = useMemoFirebase(
     () => (firestore && isAdmin ? query(collection(firestore, 'appointments'), orderBy('createdAt', 'desc')) : null),
@@ -64,7 +71,7 @@ export default function AdminAppointmentsPage() {
     }
   };
 
-  const isLoading = isUserLoading || (isAdmin && appointmentsLoading);
+  const isLoading = isUserLoading || isCheckingAdmin || (isAdmin && appointmentsLoading);
 
   return (
     <div className="container mx-auto py-8">
@@ -87,12 +94,15 @@ export default function AdminAppointmentsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!isAdmin && !isUserLoading && (
+          {isLoading ? (
+             <div className="flex justify-center items-center h-48">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+             </div>
+          ) : !isAdmin ? (
             <div className="text-center py-12">
               <p className="text-muted-foreground">You do not have permission to view this page.</p>
             </div>
-          )}
-          {isAdmin && (
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -106,13 +116,7 @@ export default function AdminAppointmentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center h-24">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                    </TableCell>
-                  </TableRow>
-                ) : appointments && appointments.length > 0 ? (
+                {appointments && appointments.length > 0 ? (
                   appointments.map((appt) => (
                     <TableRow key={appt.id}>
                       <TableCell className="font-medium">{appt.name}</TableCell>

@@ -39,14 +39,19 @@ export default function AdminPrescriptionsPage() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const [isAdmin, setIsAdmin] = React.useState(false);
+  const [isCheckingAdmin, setIsCheckingAdmin] = React.useState(true);
 
   React.useEffect(() => {
+    if (isUserLoading) return;
     if (user) {
       user.getIdTokenResult().then(idTokenResult => {
         setIsAdmin(!!idTokenResult.claims.admin);
+        setIsCheckingAdmin(false);
       });
+    } else {
+      setIsCheckingAdmin(false);
     }
-  }, [user]);
+  }, [user, isUserLoading]);
 
   useEffect(() => {
     const fetchPrescriptions = async () => {
@@ -87,9 +92,11 @@ export default function AdminPrescriptionsPage() {
         setIsLoading(false);
       }
     };
-
-    fetchPrescriptions();
-  }, [firestore, isAdmin]);
+    
+    if(!isCheckingAdmin) {
+        fetchPrescriptions();
+    }
+  }, [firestore, isAdmin, isCheckingAdmin]);
 
 
   return (
@@ -113,12 +120,15 @@ export default function AdminPrescriptionsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {!isAdmin && !isUserLoading && (
+          {isCheckingAdmin || isLoading ? (
+            <div className="flex justify-center items-center h-48">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : !isAdmin ? (
              <div className="text-center py-12">
               <p className="text-muted-foreground">You do not have permission to view this page.</p>
             </div>
-          )}
-          {isAdmin && (
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -130,13 +140,7 @@ export default function AdminPrescriptionsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="h-24 text-center">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                    </TableCell>
-                  </TableRow>
-                ) : prescriptionsWithUsers.length > 0 ? (
+                {prescriptionsWithUsers.length > 0 ? (
                   prescriptionsWithUsers.map((prescription) => (
                     <TableRow key={prescription.id}>
                       <TableCell className="font-medium">{prescription.userName}</TableCell>
