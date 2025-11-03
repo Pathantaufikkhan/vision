@@ -2,6 +2,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isAdmin() {
+      return request.auth.token.admin == true;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     /**
      * @description Enforces document ownership for user profiles. Only the authenticated user can access their profile.
      * @path /users/{userId}
@@ -12,22 +24,6 @@ service cloud.firestore {
      * @principle Enforces document ownership for writes.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-      
-      function isAdmin() {
-        return request.auth.token.admin == true;
-      }
-
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin(); 
 
@@ -46,17 +42,7 @@ service cloud.firestore {
      * @principle Enforces document ownership for writes and validates relational integrity.
      */
     match /users/{userId}/prescriptions/{prescriptionId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      
-      function isAdmin() {
-        return request.auth.token.admin == true;
-      }
-
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin();
-
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId);
       allow update: if isOwner(userId);
       allow delete: if isOwner(userId) || isAdmin();
@@ -86,18 +72,6 @@ service cloud.firestore {
      * @principle Public read access with owner-only writes (not implemented).
      */
     match /appointments/{appointmentId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      
-       function isAdmin() {
-        return request.auth.token.admin == true;
-      }
-
       allow get: if isSignedIn();
       allow list: if isAdmin();
 
@@ -113,14 +87,6 @@ service cloud.firestore {
      * @deny (get, list, update, delete) - Deny anyone to read/modify feedback.
      */
     match /feedback/{feedbackId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      
-      function isAdmin() {
-          return request.auth.token.admin == true;
-      }
-
       allow get: if isAdmin();
       allow list: if isAdmin();
 
